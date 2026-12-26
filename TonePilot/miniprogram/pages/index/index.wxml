@@ -1,0 +1,63 @@
+<view class="page safe-bottom">
+  <view class="hero"><view class="eyebrow">TONEPILOT · GUITAR SOUND LAB</view><view class="hero-title">搭好你的<text class="accent">音色链路</text></view><view class="hero-desc">按实际接线顺序添加设备，AI 会为整条链路分配效果与参数。</view></view>
+  <view class="panel chain-panel">
+    <view class="section-heading"><text class="step">01</text><text>我的设备链路</text></view>
+    <view class="hint">可自由添加、删除和调换顺序，同一型号也可以重复添加。</view>
+    <view class="chain-start">● 吉他 INPUT</view>
+    <block wx:for="{{slots}}" wx:key="id" wx:for-item="slot">
+      <view class="wire">↓</view>
+      <view id="{{slot.id}}" class="slot {{editingId === slot.id ? 'slot-editing' : ''}}">
+        <view class="slot-top"><text class="slot-number">位置 {{index + 1}}</text><text class="slot-category">{{slot.category || '待选择'}}</text></view>
+        <view class="slot-select" bindtap="editSlot" data-id="{{slot.id}}"><text class="slot-name {{slot.model ? '' : 'slot-placeholder'}}">{{slot.model || '点击选择效果器'}}</text><text class="slot-chevron">›</text></view>
+        <input wx:if="{{slot.model}}" class="input device-variant" maxlength="80" value="{{slot.variant}}" data-id="{{slot.id}}" bindinput="onDeviceVariant" placeholder="固件 / 具体版本（选填，例如 GX-100 2.05）" placeholder-class="placeholder" />
+        <view class="slot-actions"><button class="mini-action" disabled="{{index === 0}}" data-id="{{slot.id}}" data-direction="-1" bindtap="moveSlot">上移</button><button class="mini-action" disabled="{{index === slots.length - 1}}" data-id="{{slot.id}}" data-direction="1" bindtap="moveSlot">下移</button><button class="mini-action remove-action" data-id="{{slot.id}}" bindtap="removeSlot">移除</button></view>
+      </view>
+    </block>
+    <button class="add-button" bindtap="addSlot">＋ 添加一个效果器位置</button>
+    <view class="wire">↓</view>
+    <view class="amp-slot"><view class="slot-top"><text class="slot-number">最后一站</text><text class="slot-category">音箱 / 无</text></view>
+      <picker range="{{ampModes}}" value="{{ampMode}}" bindchange="chooseAmpMode"><view class="slot-select"><text class="slot-name">{{ampModes[ampMode]}}</text><text class="slot-chevron">⌄</text></view></picker>
+      <view class="amp-selectors" wx:if="{{ampMode === 1}}">
+        <view class="amp-field-label">一级分类</view>
+        <picker range="{{ampTypes}}" value="{{ampTypeIndex >= 0 ? ampTypeIndex : 0}}" bindchange="chooseAmpType"><view class="amp-picker"><text>{{ampTypeIndex >= 0 ? ampTypes[ampTypeIndex] : '请选择音箱类型'}}</text><text>⌄</text></view></picker>
+        <view class="amp-field-label">二级分类 / 音色取向</view>
+        <picker disabled="{{ampTypeIndex < 0}}" range="{{ampTones}}" value="{{ampToneIndex >= 0 ? ampToneIndex : 0}}" bindchange="chooseAmpTone"><view class="amp-picker {{ampTypeIndex < 0 ? 'amp-disabled' : ''}}"><text>{{ampToneIndex >= 0 ? ampTones[ampToneIndex] : '请选择音色取向'}}</text><text>⌄</text></view></picker>
+        <view class="amp-field-label">品牌</view>
+        <picker disabled="{{ampToneIndex < 0}}" range="{{ampBrands}}" value="{{ampBrandIndex >= 0 ? ampBrandIndex : 0}}" bindchange="chooseAmpBrand"><view class="amp-picker {{ampToneIndex < 0 ? 'amp-disabled' : ''}}"><text>{{ampBrandIndex >= 0 ? ampBrands[ampBrandIndex] : '请选择品牌'}}</text><text>⌄</text></view></picker>
+        <view class="amp-field-label">系列 / 代表型号</view>
+        <picker disabled="{{ampBrandIndex < 0}}" range="{{ampModels}}" value="{{ampModelIndex >= 0 ? ampModelIndex : 0}}" bindchange="chooseAmpModel"><view class="amp-picker {{ampBrandIndex < 0 ? 'amp-disabled' : ''}}"><text>{{ampModelIndex >= 0 ? ampModels[ampModelIndex] : '请选择系列或型号'}}</text><text>⌄</text></view></picker>
+        <block wx:if="{{ampLabel}}"><view class="amp-selection">已选：{{ampLabel}}</view><view class="amp-field-label">具体版本 / 功率（选填）</view><input class="input" maxlength="80" value="{{ampVariant}}" bindinput="onAmpVariant" placeholder="例如：MkII、40CR、第三代" placeholder-class="placeholder" /><view class="amp-hint">{{ampNote || '系列内不同版本的旋钮可能不同，填完整型号能让参数建议更准确。'}}</view></block>
+      </view>
+      <input wx:if="{{ampMode === 2}}" class="input custom-amp" maxlength="80" placeholder="输入音箱品牌与完整型号" placeholder-class="placeholder" value="{{customAmp}}" bindinput="onCustomAmp" />
+      <view class="amp-hint">{{ampMode === 0 ? '无音箱：不添加实体音箱，AI 会说明所需的输出接法。' : '音箱固定放在链路末尾，也会提供可用旋钮的调节建议。'}}</view>
+    </view>
+    <view class="chain-count">{{slots.length}} 个效果器位置 · 音箱位固定在末尾</view>
+  </view>
+  <view id="device-editor" class="panel editor-panel" wx:if="{{editingId}}">
+    <view class="editor-heading"><view class="section-heading">选择位置 {{editorPosition}} 的设备</view><text class="close-editor" bindtap="closeEditor">收起</text></view>
+    <view class="choice-grid"><view wx:for="{{categories}}" wx:key="name" class="choice {{firstIndex === index ? 'active' : ''}}" data-index="{{index}}" bindtap="chooseCategory"><view class="choice-title">{{item.name}}</view><view class="choice-meta">{{item.children.length}} 个子分类</view></view></view>
+    <view class="pill-list" wx:if="{{firstIndex >= 0}}"><view wx:for="{{subcategories}}" wx:key="name" class="pill {{secondIndex === index ? 'active' : ''}}" data-index="{{index}}" bindtap="chooseSubcategory">{{item.name}}</view></view>
+    <block wx:if="{{secondIndex >= 0}}"><input class="search" value="{{modelFilter}}" placeholder="搜索当前分类型号" placeholder-class="placeholder" bindinput="onModelFilter" />
+      <scroll-view scroll-y class="model-list"><view wx:for="{{models}}" wx:key="*this" class="model-row" data-model="{{item}}" bindtap="chooseModel"><text>{{item}}</text><text class="check">＋</text></view><view class="empty" wx:if="{{!models.length}}">没有匹配的型号，可在下方自行输入。</view></scroll-view>
+    </block>
+    <view class="field-label">找不到型号？自行输入</view><input class="input" maxlength="80" placeholder="品牌 + 完整型号" placeholder-class="placeholder" value="{{customModel}}" bindinput="onCustomModel" /><button class="save-custom" bindtap="saveCustomModel">使用此型号</button>
+  </view>
+  <view class="panel"><view class="section-heading"><text class="step">02</text><text>选择目标歌曲</text></view>
+    <view class="field-label">歌曲名称</view><input class="input" maxlength="80" placeholder="例如：晴天" placeholder-class="placeholder" value="{{song}}" bindinput="onSong" />
+    <view class="field-label">歌手 / 乐队</view><input class="input" maxlength="80" placeholder="例如：周杰伦" placeholder-class="placeholder" value="{{artist}}" bindinput="onArtist" />
+  </view>
+  <view id="tone-target" class="panel target-panel">
+    <view class="section-heading"><text class="step">03</text><text>描述你要的音色</text></view>
+    <view class="hint">选填。每次针对一个段落和用途生成方案；不确定时可保留自动判断。</view>
+    <view class="field-label">目标段落</view>
+    <picker range="{{sectionOptions}}" value="{{sectionIndex}}" bindchange="chooseTargetSection"><view class="target-picker"><text>{{sectionOptions[sectionIndex]}}</text><text>⌄</text></view></picker>
+    <input wx:if="{{sectionIndex === sectionOptions.length - 1}}" class="input target-custom" maxlength="80" value="{{customSection}}" bindinput="onCustomSection" placeholder="例如：第二遍副歌后的吉他回应" placeholder-class="placeholder" />
+    <view class="field-label">演奏用途 / 类型</view>
+    <picker range="{{roleOptions}}" value="{{roleIndex}}" bindchange="choosePlayingRole"><view class="target-picker"><text>{{roleOptions[roleIndex]}}</text><text>⌄</text></view></picker>
+    <input wx:if="{{roleIndex === roleOptions.length - 1}}" class="input target-custom" maxlength="80" value="{{customRole}}" bindinput="onCustomRole" placeholder="例如：双吉他中的第二把节奏吉他" placeholder-class="placeholder" />
+    <view class="field-label">音色质感与具体要求</view>
+    <textarea class="tone-description" maxlength="400" value="{{toneDescription}}" bindinput="onToneDescription" placeholder="例如：现场版 2:10 开始的 Solo，温暖、延音明显，轻过载，延迟别盖住音头。也可补充清音/失真、拾音器、演奏手法等。" placeholder-class="placeholder" />
+    <view class="target-helper"><text>可写歌曲版本、时间点、清音 / 过载 / 失真、空间感和演奏手法。时间点用于描述目标，程序不会据此试听音频。</text><text class="target-counter">{{toneDescription.length}} / 400</text></view>
+    <button class="primary-button" bindtap="submit">生成这个目标的参数方案 ↗</button><view class="footnote">建议值为试听起点，请结合实际设备与接法微调。</view>
+  </view>
+</view>

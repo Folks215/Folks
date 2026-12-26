@@ -1,0 +1,22 @@
+{
+  "appid": "touristappid",
+  "projectname": "guitar-tone-miniapp",
+  "description": "吉他效果器音色参数助手",
+  "miniprogramRoot": "miniprogram/",
+  "compileType": "miniprogram",
+  "setting": {
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  },
+  "cloudfunctionRoot": "miniprogram/cloudfunctions/",
+  "packOptions": {
+    "ignore": [
+      {
+        "type": "folder",
+        "value": "cloudfunctions"
+      }
+    ]
+  }
+}

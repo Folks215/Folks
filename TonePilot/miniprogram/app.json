@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/result/result"
+  ],
+  "window": {
+    "navigationBarTitleText": "TonePilot 音色助手",
+    "navigationBarBackgroundColor": "#111726",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#0c1220",
+    "backgroundTextStyle": "light"
+  },
+  "sitemapLocation": "sitemap.json"
+}

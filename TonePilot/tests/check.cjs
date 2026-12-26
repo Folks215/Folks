@@ -1,0 +1,41 @@
+const assert = require('node:assert/strict');
+const root = process.cwd() + '/';
+const load = file => require(root + file);
+const cloud = file => load('cloudfunctions/toneRecommend/' + file);
+const {validateRequest, createHandler} = cloud('service');
+const lib = cloud('device-library');
+const {createGx100Tsl} = load('utils/gx100-tsl');
+const schema = load('data/gx100-tsl-schema');
+const gx = {id:'p1',role:'pedal',model:'BOSS GX-100',variant:'2.x'};
+const amp = {id:'a',role:'amplifier',model:'Test Amp'};
+const req = {song:'Glass',artist:'Demo',devices:[gx],toneTarget:{section:'前奏',role:'分解和弦'}};
+const blockId = Object.keys(schema.effects).find(k=>schema.effects[k].name==='DELAY');
+const params = Object.entries({TIME:'375ms',FEEDBACK:20,'EFFECT LEVEL':18,'DIRECT LEVEL':100,'HIGH CUT':'FLAT',CARRYOVER:'OFF'}).map(([name,value])=>({name,value}));
+const fx = {deviceId:'p1',blockId,enabled:true,parameters:params};
+const make = (effects=[fx],r=req)=>createGx100Tsl(r,{effects},'p1');
+async function run(){
+  assert.equal(validateRequest({...req,devices:[gx,amp]}).amplifier.position,2);
+  assert.throws(()=>validateRequest({...req,devices:[amp,gx]}),/末尾/);
+  assert.throws(()=>validateRequest({...req,devices:[gx,gx]}),/重复/);
+  assert.throws(()=>lib.parsePlan(JSON.stringify({chainPlan:[{deviceId:'p1',blockId:'missing'}]}),req),/不存在/);
+  const deps={env:{WECHAT_APP_ID:'demo'},getIdentity:()=>({APPID:'demo',OPENID:'demo'}),log:()=>{}};
+  assert.equal((await createHandler(deps)({request:req})).error.code,'API_KEY_MISSING');
+  let released=0;
+  const handler=createHandler({...deps,env:{...deps.env,DEEPSEEK_API_KEY:'dummy'},
+    acquire:async()=>async()=>{released++},callModel:async()=>'{invalid'});
+  assert.equal((await handler({request:req})).error.code,'INCOMPLETE_PARAMETERS');
+  assert.equal(released,1);
+  const change=(name,value)=>make([{...fx,parameters:params.map(p=>p.name===name?{name,value}:p)}]);
+  assert.throws(()=>change('TIME',375),/刻度/);
+  assert.equal(change('TIME','0.375s').content,make().content);
+  console.log(change('HIGH CUT','6kHz').adjustments);
+  const file=make();
+  assert.ok(JSON.parse(file.content).data[0][0].paramSet['User_patch%efct']);
+  console.log(file.fileName,file.effectCount,file.parameterCount,file.adjustments);
+  assert.throws(()=>make([fx],{...req,devices:[{...gx,variant:'1.0'}]}),/固件/);
+  assert.throws(()=>make(Array(16).fill(fx)),/15/);
+  assert.throws(()=>make([{...fx,parameters:[...params,params[0]]}]),/重复/);
+  assert.throws(()=>make([{...fx,parameters:[{name:'FEEDBACK',value:101}]}]),/刻度/);
+  console.log('PASS');
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

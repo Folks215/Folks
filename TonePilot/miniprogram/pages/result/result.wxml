@@ -1,0 +1,137 @@
+<view class="page safe-bottom">
+  <view class="topline">TONEPILOT / TONE SETTINGS</view>
+  <view class="title">照着调的音色方案</view>
+  <view class="subtitle" wx:if="{{request}}">{{request.song}} <text>·</text> {{request.artist}}</view>
+  <view class="device" wx:if="{{request}}"><text class="device-label">设备链路</text><text>{{request.model}}</text></view>
+  <view class="requested-target" wx:if="{{request.toneTarget && (request.toneTarget.section || request.toneTarget.role || request.toneTarget.description)}}">
+    <view class="requested-target-heading">本次音色目标</view>
+    <view class="requested-target-tags"><text wx:if="{{request.toneTarget.section}}">{{request.toneTarget.section}}</text><text wx:if="{{request.toneTarget.role}}">{{request.toneTarget.role}}</text></view>
+    <view class="requested-target-description" wx:if="{{request.toneTarget.description}}">{{request.toneTarget.description}}</view>
+  </view>
+
+  <view class="status-card" wx:if="{{loading}}">
+    <view class="spinner"></view>
+    <view class="status-title">{{loadingText}}</view>
+    <view class="status-desc">生成效果顺序、开关状态和每个效果的调节起点</view>
+  </view>
+  <view class="status-card" wx:elif="{{error}}">
+    <view class="status-title">暂时无法生成</view>
+    <view class="status-desc">{{error}}</view>
+    <view class="diagnostics" wx:if="{{diagnostics}}">
+      <view>当前模型：{{diagnostics.model}}</view>
+      <view>中转环境：{{diagnostics.envId}}</view>
+      <view>错误码：{{diagnostics.code}}</view>
+      <view wx:if="{{diagnostics.requestId}}">请求编号：{{diagnostics.requestId}}</view>
+      <button class="diagnostic-copy" bindtap="copyDiagnostics">复制错误详情</button>
+    </view>
+    <button class="primary-button" bindtap="retry">重试</button>
+    <button class="ghost-button" bindtap="goBack">返回修改</button>
+  </view>
+
+  <block wx:elif="{{result}}">
+    <view class="overview">
+      <view class="overview-top"><text class="eyebrow">调节起点</text><text class="badge">AI 估计 {{result.confidence}}</text></view>
+      <view class="tone" wx:if="{{result.tone}}">{{result.tone}}</view>
+      <view class="section" wx:if="{{result.section}}">适用段落 · {{result.section}}</view>
+      <view class="stats">
+        <view class="stat"><text class="stat-value">{{result.enabledCount}}</text><text class="stat-label">开启效果</text></view>
+        <view class="stat"><text class="stat-value">{{result.parameterCount}}</text><text class="stat-label">调节参数</text></view>
+        <view class="stat stat-caption">先按表设置<text>再逐项试听微调</text></view>
+      </view>
+    </view>
+
+    <view class="panel knowledge-panel" wx:if="{{result.libraryCoverage}}">
+      <view class="heading">设备参数的资料依据</view>
+      <view class="panel-desc">手册用于核对控制项与刻度，推荐数值仍是 AI 生成的试听起点。</view>
+      <view class="knowledge-row" wx:for="{{result.libraryCoverage}}" wx:key="deviceId">
+        <view class="knowledge-device">{{item.deviceName}}</view>
+        <view class="knowledge-status {{item.status === 'unverified' ? 'knowledge-warning' : ''}}">{{item.label}}</view>
+        <view class="knowledge-scope">{{item.scope}}</view>
+        <view class="knowledge-version" wx:if="{{item.version}}">{{item.version}}</view>
+      </view>
+      <button class="reference-toggle" wx:if="{{result.references.length}}" bindtap="toggleReferences">{{showReferences ? '收起资料来源' : '查看资料来源'}} · {{result.references.length}}</button>
+      <view wx:if="{{showReferences}}">
+        <view class="reference-row" wx:for="{{result.references}}" wx:key="id"><view class="reference-title">{{item.title}}</view><view class="knowledge-version">核对日期 {{item.checkedAt}}</view><button class="reference-copy" data-id="{{item.id}}" bindtap="copyReference">复制资料链接</button></view>
+      </view>
+    </view>
+
+    <view class="panel gx100-export-panel" wx:if="{{gx100Exports.length}}">
+      <view class="heading">GX-100 音色包</view>
+      <view class="panel-desc">导出 .tsl 后发送到电脑，在 BOSS TONE STUDIO 的 LIBRARIAN → Import → FILE 中导入，再写入 GX-100。</view>
+      <view class="gx100-export-item" wx:for="{{gx100Exports}}" wx:for-item="pack" wx:key="deviceId">
+        <view class="knowledge-device">{{pack.label}}</view>
+        <block wx:if="{{pack.ready}}">
+          <view class="gx100-export-summary">{{pack.effectCount}} 个模块 · {{pack.parameterCount}} 项推荐参数</view>
+          <view class="gx100-export-adjustment" wx:if="{{pack.adjustments.length}}">以下数值已对齐设备档位：</view>
+          <view class="gx100-export-adjustment" wx:for="{{pack.adjustments}}" wx:for-item="adjustment" wx:key="*this">{{adjustment}}</view>
+          <button class="primary-button gx100-export-button" data-device-id="{{pack.deviceId}}" bindtap="exportGx100" loading="{{exportingGx100}}" disabled="{{exportingGx100}}">生成并发送 GX-100 .tsl</button>
+        </block>
+        <view class="gx100-export-error" wx:else>{{pack.error}}</view>
+      </view>
+      <view class="knowledge-scope">适用于 GX-100 2.x。仅包含所选 GX-100 的内置效果，未列出的控制项采用初始化值；外置设备与系统输出设置需按实际接法设置。写入前先试听，并选择可覆盖的用户音色位置。</view>
+    </view>
+
+    <view class="panel">
+      <view class="heading"><text class="number">01</text>加哪些效果</view>
+      <view class="panel-desc">按顺序排列效果，点击任意一行查看具体参数</view>
+      <view class="table effect-table" wx:if="{{result.effects.length}}">
+        <view class="table-row table-head"><view class="cell order-col">顺序</view><view class="cell effect-col">效果 / 类型</view><view class="cell status-col">开关</view></view>
+        <view class="table-row" wx:for="{{result.effects}}" wx:for-item="effect" wx:key="id" bindtap="viewEffect" data-id="{{effect.id}}">
+          <view class="cell order-col order-value">{{effect.order}}</view>
+          <view class="cell effect-col"><view class="device-owner" wx:if="{{effect.deviceName}}">{{effect.deviceName}}</view><view class="effect-name">{{effect.name}}</view><view class="cell-muted" wx:if="{{effect.algorithm}}">{{effect.algorithm}}</view><view class="parameter-link" wx:if="{{effect.enabled}}">查看 {{effect.parameters.length}} 项参数 ↓</view></view>
+          <view class="cell status-col"><text class="state {{effect.enabled ? 'state-on' : 'state-off'}}">{{effect.status}}</text></view>
+        </view>
+      </view>
+      <view class="empty" wx:else>当前设备没有可用的音色塑造模块，请查看下方补充建议。</view>
+      <view class="chain" wx:if="{{result.activeChain.length}}">
+        <text class="chain-label">开启顺序</text>
+        <block wx:for="{{result.activeChain}}" wx:for-item="node" wx:key="id"><text class="chain-arrow" wx:if="{{index > 0}}">→</text><text class="chain-chip">{{node.name}}</text></block>
+      </view>
+      <view class="connection" wx:if="{{result.outputAssumption}}"><text class="connection-label">接法假设</text>{{result.outputAssumption}}</view>
+      <view class="connection" wx:if="{{result.chain}}"><text class="connection-label">完整接法</text>{{result.chain}}</view>
+    </view>
+
+    <view class="details-heading" wx:if="{{result.effects.length}}"><view class="heading"><text class="number">02</text>每个效果怎么调</view><view class="panel-desc">建议值是起点；右列用于核对设备上的实际刻度</view></view>
+    <view class="effect-card" id="{{effect.id}}" wx:for="{{result.effects}}" wx:for-item="effect" wx:key="id">
+      <view class="effect-card-header"><view class="effect-card-title"><text class="effect-index">{{effect.order}}</text><text>{{effect.name}}</text></view><text class="state {{effect.enabled ? 'state-on' : 'state-off'}}">{{effect.status}}</text></view>
+      <view class="device-owner" wx:if="{{effect.deviceName}}">{{effect.deviceName}}</view>
+      <view class="algorithm" wx:if="{{effect.algorithm}}">类型 / 算法：{{effect.algorithm}}</view>
+      <view class="purpose" wx:if="{{effect.purpose}}">{{effect.purpose}}</view>
+      <view class="parameter-source" wx:if="{{effect.parameterSource}}">{{effect.parameterSource}}</view>
+      <view class="table parameter-table" wx:if="{{effect.parameters.length}}">
+        <view class="table-row table-head"><view class="cell param-col">参数</view><view class="cell value-col">建议值</view><view class="cell range-col">刻度 / 范围</view></view>
+        <view class="table-row" wx:for="{{effect.parameters}}" wx:for-item="param" wx:key="id">
+          <view class="cell param-col"><view class="param-name">{{param.name}}</view><view class="param-note" wx:if="{{param.note}}">{{param.note}}</view></view>
+          <view class="cell value-col"><text class="param-value">{{param.value}}</text><text class="unit" wx:if="{{param.unit}}"> {{param.unit}}</text></view>
+          <view class="cell range-col">{{param.range}}</view>
+        </view>
+      </view>
+      <view class="empty" wx:elif="{{!effect.enabled}}">保持关闭，无需设置参数。</view>
+      <view class="empty" wx:else>未确认该模块的具体控制项，请按设备实际菜单核对。</view>
+    </view>
+
+    <view class="panel" wx:if="{{result.extras.length}}">
+      <view class="heading">设备以外的补充</view>
+      <view class="panel-desc">以下内容不属于当前设备的内置效果</view>
+      <view class="tip" wx:for="{{result.extras}}" wx:key="*this"><text class="tip-dot">＋</text><text>{{item}}</text></view>
+    </view>
+    <view class="panel" wx:if="{{result.tips.length}}">
+      <view class="heading">试听后这样微调</view>
+      <view class="tip" wx:for="{{result.tips}}" wx:key="*this"><text class="tip-dot">{{index + 1}}</text><text>{{item}}</text></view>
+    </view>
+    <view class="caution" wx:if="{{result.caution}}">{{result.caution}}</view>
+    <view class="caution">参数为试听起点，未分析原曲音频，并非原曲录音参数。请结合你的琴、接法和演奏手法调整。</view>
+    <button class="primary-button" bindtap="copyResult">复制完整参数表</button>
+    <button class="ghost-button" bindtap="retry">重新生成参数方案</button>
+    <button class="ghost-button" bindtap="goBack">更换歌曲或设备</button>
+  </block>
+
+  <view class="status-card" wx:elif="{{raw}}">
+    <view class="status-title">本次回答未形成参数表</view>
+    <view class="status-desc">可以重新生成，或复制以下原始建议。</view>
+    <view class="raw">{{raw}}</view>
+    <button class="primary-button" bindtap="retry">重新生成参数表</button>
+    <button class="ghost-button" bindtap="copyResult">复制原始建议</button>
+    <button class="ghost-button" bindtap="goBack">返回修改</button>
+  </view>
+</view>
